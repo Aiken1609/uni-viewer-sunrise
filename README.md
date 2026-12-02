@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon.png" alt="Universal Viewer" width="256">
+  <img src="icon.png" alt="Universal Viewer (Sunrise mod)" width="256">
 </p>
 
 <h1 align="center">Universal Viewer</h1>
