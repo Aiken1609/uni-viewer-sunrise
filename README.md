@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="Universal Viewer" width="256">
+  <img src="icon.png" alt="Universal Viewer (Sunrise mod)" width="256">
 </p>
 
-<h1 align="center">Universal Viewer</h1>
+<h1 align="center">Universal Viewer (Sunrise mod)</h1>
 
 <p align="center">
   Lihat isi map, shulker box, dan bundle tanpa membukanya, untuk Sunrise (Minecraft Java 26.3 versi Rust).<br>
