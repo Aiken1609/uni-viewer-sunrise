@@ -57,7 +57,7 @@
 
 ## Persyaratan
 
-- Sunrise launcher dengan Nightly **ba1f24e** (26 November 2026). Mod ini memakai mixin untuk membaca data map,
+- Sunrise launcher dengan Dev **814d486** (2 Desember 2026). Mod ini memakai mixin untuk membaca data map,
   dan mixin terikat ke build game yang dituju, jadi Nightly lain butuh mod yang sudah dipindah ke build itu.
 - Mod native dikompilasi di komputer kamu dan berjalan dengan hak akses yang sama seperti game, tanpa sandbox.
   Baca source-nya dulu kalau perlu.

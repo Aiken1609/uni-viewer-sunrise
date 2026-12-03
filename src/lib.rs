@@ -237,15 +237,37 @@ static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 /// in a nearby item frame.
 static VANILLA_MAPS: Mutex<Option<(u64, HashMap<i32, (u64, Vec<u8>)>)>> = Mutex::new(None);
 
-/// Called by the `vanilla_map` mixin with a map's whole picture after a vanilla map packet.
-pub fn vanilla_map_colors(id: i32, colors: Vec<u8>) {
+/// The maps on screen, the ones the `vanilla_map` mixin reads from the game's own copy.
+static WANTED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+/// Frames counted by `vanilla_map_poll`.
+static POLL_FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// Frames between two reads of the game's own map copies.
+const POLL_FRAMES_EVERY: u64 = 10;
+
+/// Called by the `vanilla_map` mixin once a frame: the map ids to read from the game's own
+/// copy now, every `POLL_FRAMES_EVERY` frames (empty in between).
+pub fn vanilla_map_poll() -> Vec<i32> {
+    if POLL_FRAMES.fetch_add(1, Ordering::Relaxed) % POLL_FRAMES_EVERY != 0 {
+        return Vec::new();
+    }
+    WANTED.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+/// Called by the `vanilla_map` mixin with a map's whole picture as the game holds it. Kept
+/// (and its counter bumped) only when it changed.
+pub fn vanilla_map_offer(id: i32, colors: &[u8]) {
     if colors.len() != MAP_SIZE * MAP_SIZE {
         return;
     }
     let mut guard = VANILLA_MAPS.lock().unwrap_or_else(|p| p.into_inner());
     let (counter, maps) = guard.get_or_insert_with(|| (0, HashMap::new()));
+    if maps.get(&id).is_some_and(|(_, old)| old.as_slice() == colors) {
+        return;
+    }
     *counter += 1;
-    maps.insert(id, (*counter, colors));
+    maps.insert(id, (*counter, colors.to_vec()));
 }
 
 /// Map `id`'s picture from the game's own copy, when newer than `after`.
@@ -996,7 +1018,7 @@ fn upload_atlas(host: &mut dyn ClientHost, made: &mut bool, atlas: &[u8]) -> boo
             Err(_) => return false,
         }
     }
-    match host.create_dynamic_texture(&id, ATLAS as u32, ATLAS as u32, atlas) {
+    match host.create_dynamic_texture(&id, ATLAS as u32, ATLAS as u32, 1, atlas) {
         Ok(()) => {
             *made = true;
             true
@@ -2039,6 +2061,9 @@ impl Hooks for UniversalViewer {
                 .iter()
                 .map(|id| (*id, REFRESH_TICKS))
                 .chain(on_slots.iter().map(|id| (*id, ICON_REFRESH_TICKS)));
+            // What the `vanilla_map` mixin reads from the game's own copy next.
+            *WANTED.lock().unwrap_or_else(|p| p.into_inner()) =
+                hovered.iter().chain(on_slots.iter()).copied().collect();
             for (id, refresh) in wanted {
                 if let Some(map) = cache.maps.get_mut(&id) {
                     map.seen = tick;
@@ -2314,7 +2339,7 @@ impl Hooks for UniversalViewer {
     /// Ctrl over a contents panel locks it in place (or unlocks it).
     fn screen_key_pressed_pre(
         &self,
-        host: &dyn ClientHost,
+        host: &mut dyn ClientHost,
         event: &mut ScreenKeyPressedPreEvent<'_>,
     ) -> Flow {
         let tick = with_cache(|cache| cache.tick);
@@ -2352,7 +2377,7 @@ impl Hooks for UniversalViewer {
     /// A click on the locked panel stays on it, so it never takes the slot underneath.
     fn screen_mouse_button_pressed_pre(
         &self,
-        _: &dyn ClientHost,
+        _: &mut dyn ClientHost,
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> Flow {
         if locked_rect().is_some_and(|layout| layout.contains(event.screen.mouse)) {
@@ -2364,7 +2389,7 @@ impl Hooks for UniversalViewer {
 
     fn screen_mouse_button_released_pre(
         &self,
-        _: &dyn ClientHost,
+        _: &mut dyn ClientHost,
         _: &mut ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> Flow {
         if PRESS_EATEN.swap(false, Ordering::Relaxed) {
